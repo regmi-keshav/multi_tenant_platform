@@ -1,6 +1,6 @@
 from rest_framework import generics, status
 from rest_framework.response import Response
-from .models import Tenant, Invitation
+from .models import Tenant, Invitation, UserTenant
 from rest_framework.views import APIView
 from .serializers import InvitationCreateSerializer, AcceptInvitationSerializer, TenantCreateSerializer, CancelInvitationSerializer
 from .utils import send_invitation_email
@@ -34,11 +34,15 @@ class AcceptInvitationView(generics.GenericAPIView):
         serializer = self.get_serializer(data=request.data, context={'token': token})
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
+        tenant = serializer.validated_data['invitation'].tenant
+        user_tenant = user.usertenant_set.get(tenant=tenant)
 
         return Response({
             "message": "Invitation accepted successfully.",
             "user_id": user.id,
             "email": user.email,
+            "tenant": user_tenant.tenant.name,
+            "role": user_tenant.role,
         }, status=status.HTTP_200_OK)
 
 

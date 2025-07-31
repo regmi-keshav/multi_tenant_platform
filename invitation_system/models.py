@@ -4,18 +4,25 @@ from datetime import timedelta
 from django.contrib.auth.models import AbstractUser
 import uuid
 
+# Role choices defined once, reusable
+ROLE_ADMIN = 'admin'
+ROLE_EDITOR = 'editor'
+ROLE_VIEWER = 'viewer'
+
+ROLE_CHOICES = [
+    (ROLE_ADMIN, 'Admin'),
+    (ROLE_EDITOR, 'Editor'),
+    (ROLE_VIEWER, 'Viewer'),
+]
+
 def default_expiration_date():
-    """This function will be called each time a new Invitation instance is created,
-    so each record gets its own expiration date set 7 days from creation time."""
-
+    """Each invitation expires 7 days after creation."""
     return timezone.now() + timedelta(days=7)
-
 
 
 class Tenant(models.Model):
     """
     Tenant represents an organization or client in the multi-tenant platform.
-    One Tenant can have multiple Invitations for users to join.
     """
     name = models.CharField(max_length=255, unique=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -32,23 +39,29 @@ class CustomUser(AbstractUser):
     USERNAME_FIELD = 'email'
     REQUIRED_FIELDS = []
 
+
 class UserTenant(models.Model):
+    """
+    Intermediate model to link users with tenants and assign roles.
+    Role here defines user's permission level in the tenant.
+    """
     user = models.ForeignKey('CustomUser', on_delete=models.CASCADE)
     tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE)
+    role = models.CharField(max_length=20, choices=ROLE_CHOICES, default=ROLE_VIEWER)
     joined_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        unique_together = ('user', 'tenant')  # Ensure a user can't join the same tenant twice
+        unique_together = ('user', 'tenant')  # User can join a tenant only once
 
     def __str__(self):
-        return f"{self.user.email} - {self.tenant.name}"
+        return f"{self.user.email} - {self.tenant.name} ({self.role})"
+
 
 class Invitation(models.Model):
     """
-    Invitation model to invite users to join a Tenant on the platform.
-    The expiration_date defaults to 7 days after creation.
+    Invitation to invite users to join a Tenant.
+    Contains the role they will get on acceptance.
     """
-
     STATUS_PENDING = "PENDING"
     STATUS_ACCEPTED = "ACCEPTED"
     STATUS_CANCELLED = "CANCELLED"
@@ -65,6 +78,8 @@ class Invitation(models.Model):
     email = models.EmailField()
     tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name="invitations")
     
+    role = models.CharField(max_length=20, choices=ROLE_CHOICES, default=ROLE_VIEWER)  # Role assigned on invitation
+    
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_PENDING)
     token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     expiration_date = models.DateTimeField(default=default_expiration_date)
@@ -73,17 +88,14 @@ class Invitation(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     def is_expired(self):
-        """Returns True if the invitation has expired."""
+        """Returns True if invitation has expired."""
         return timezone.now() > self.expiration_date
 
     def mark_expired(self):
-        """
-        Mark invitation as expired if pending and expiration_date passed.
-        Use this in management commands or Celery tasks.
-        """
+        """Mark invitation expired if past expiration and still pending."""
         if self.status == self.STATUS_PENDING and self.is_expired():
             self.status = self.STATUS_EXPIRED
             self.save(update_fields=['status'])
 
     def __str__(self):
-        return f"Invitation({self.email}, Tenant={self.tenant.name}, Status={self.status})"
+        return f"Invitation({self.email}, Tenant={self.tenant.name}, Role={self.role}, Status={self.status})"

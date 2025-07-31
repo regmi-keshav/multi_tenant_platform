@@ -10,6 +10,7 @@ def send_invitation_email(invitation):
     message = (
         f"Hi {invitation.name},\n\n"
         f"You have been invited to join {invitation.tenant.name}.\n\n"
+        f"Your assigned role will be: {invitation.role.capitalize()}.\n\n"
         f"Please click the link below to accept your invitation and set your password:\n"
         f"{accept_url}\n\n"
         f"This link expires on {invitation.expiration_date.strftime('%Y-%m-%d %H:%M:%S')}.\n\n"
