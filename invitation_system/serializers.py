@@ -45,14 +45,15 @@ class InvitationCreateSerializer(serializers.ModelSerializer):
 
         return data
 
-
 class AcceptInvitationSerializer(serializers.Serializer):
-    token = serializers.UUIDField()
     email = serializers.EmailField()
     password = serializers.CharField(write_only=True, validators=[validate_password])
 
     def validate(self, attrs):
-        token = attrs.get("token")
+        token = self.context.get("token")
+        if not token:
+            raise serializers.ValidationError("Token is required.")
+
         email = attrs.get("email").lower()
 
         try:
@@ -91,3 +92,61 @@ class AcceptInvitationSerializer(serializers.Serializer):
         invitation.save(update_fields=["status"])
 
         return user
+
+
+
+class CancelInvitationSerializer(serializers.Serializer):
+    tenant_id = serializers.IntegerField()
+
+    def validate(self, attrs):
+        invitation_id = self.context.get("invitation_id")
+        tenant_id = attrs.get("tenant_id")
+
+        try:
+            invitation = Invitation.objects.get(id=invitation_id)
+        except Invitation.DoesNotExist:
+            raise serializers.ValidationError("Invitation not found.")
+
+        if invitation.status != Invitation.STATUS_PENDING:
+            raise serializers.ValidationError("Only pending invitations can be cancelled.")
+
+        if invitation.tenant.id != tenant_id:
+            raise serializers.ValidationError("Invitation does not belong to this tenant.")
+
+        attrs["invitation"] = invitation
+        return attrs
+
+    def save(self, **kwargs):
+        invitation = self.validated_data["invitation"]
+        invitation.status = Invitation.STATUS_CANCELLED
+        invitation.save(update_fields=["status"])
+        return invitation
+
+    tenant_id = serializers.IntegerField()
+
+    def validate(self, attrs):
+        tenant_id = attrs.get("tenant_id")
+        invitation_id = self.context.get("invitation_id")
+
+        try:
+            invitation = Invitation.objects.get(id=invitation_id)
+        except Invitation.DoesNotExist:
+            raise serializers.ValidationError("Invitation not found.")
+
+        if invitation.status != Invitation.STATUS_PENDING:
+            raise serializers.ValidationError("Only pending invitations can be cancelled.")
+
+        if invitation.tenant.id != tenant_id:
+            raise serializers.ValidationError("Invitation does not belong to this tenant.")
+
+        if not Tenant.objects.filter(id=tenant_id).exists():
+            raise serializers.ValidationError("Invalid tenant ID.")
+
+        attrs["invitation"] = invitation
+        return attrs
+
+    def save(self, **kwargs):
+        invitation = self.validated_data["invitation"]
+        invitation.status = Invitation.STATUS_CANCELLED
+        invitation.save(update_fields=["status"])
+        return invitation

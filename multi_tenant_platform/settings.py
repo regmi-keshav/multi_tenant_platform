@@ -124,3 +124,6 @@ EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 EMAIL_HOST = "localhost"
 EMAIL_PORT = 1025
 DEFAULT_FROM_EMAIL = "no-reply@yourdomain.com"
+
+SITE_URL = "http://127.0.0.1:8000" 
+
