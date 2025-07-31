@@ -1,6 +1,15 @@
 from rest_framework import serializers
 from django.utils import timezone
-from .models import Invitation
+from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from .models import Tenant, Invitation, UserTenant
+
+User = get_user_model()
+
+class TenantCreateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Tenant
+        fields = ['id', 'name']
 
 class InvitationCreateSerializer(serializers.ModelSerializer):
     """
@@ -35,3 +44,50 @@ class InvitationCreateSerializer(serializers.ModelSerializer):
         data['name'] = data['name'].strip()
 
         return data
+
+
+class AcceptInvitationSerializer(serializers.Serializer):
+    token = serializers.UUIDField()
+    email = serializers.EmailField()
+    password = serializers.CharField(write_only=True, validators=[validate_password])
+
+    def validate(self, attrs):
+        token = attrs.get("token")
+        email = attrs.get("email").lower()
+
+        try:
+            invitation = Invitation.objects.get(token=token)
+        except Invitation.DoesNotExist:
+            raise serializers.ValidationError("Invalid or expired token.")
+
+        if invitation.status != Invitation.STATUS_PENDING:
+            raise serializers.ValidationError(f"Invitation already {invitation.status.lower()}.")
+
+        if invitation.expiration_date < timezone.now():
+            raise serializers.ValidationError("This invitation has expired.")
+
+        if invitation.email.lower() != email:
+            raise serializers.ValidationError("Email does not match the invitation.")
+
+        attrs["invitation"] = invitation
+        attrs["email"] = email  # normalized
+        return attrs
+
+    def create(self, validated_data):
+        invitation = validated_data["invitation"]
+        email = validated_data["email"]
+        password = validated_data["password"]
+
+        user, created = User.objects.get_or_create(email=email)
+        if created or not user.has_usable_password():
+            user.set_password(password)
+            user.save()
+
+        # Link user to tenant
+        UserTenant.objects.get_or_create(user=user, tenant=invitation.tenant)
+
+        # Mark invitation as accepted
+        invitation.status = Invitation.STATUS_ACCEPTED
+        invitation.save(update_fields=["status"])
+
+        return user

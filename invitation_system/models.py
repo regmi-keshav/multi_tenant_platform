@@ -1,14 +1,15 @@
 from django.db import models
 from django.utils import timezone
 from datetime import timedelta
+from django.contrib.auth.models import AbstractUser
 import uuid
-
 
 def default_expiration_date():
     """This function will be called each time a new Invitation instance is created,
     so each record gets its own expiration date set 7 days from creation time."""
 
     return timezone.now() + timedelta(days=7)
+
 
 
 class Tenant(models.Model):
@@ -23,6 +24,24 @@ class Tenant(models.Model):
     def __str__(self):
         return self.name
     
+
+class CustomUser(AbstractUser):
+    tenants = models.ManyToManyField('Tenant', through='UserTenant')
+    email = models.EmailField(unique=True)
+    username = None
+    USERNAME_FIELD = 'email'
+    REQUIRED_FIELDS = []
+
+class UserTenant(models.Model):
+    user = models.ForeignKey('CustomUser', on_delete=models.CASCADE)
+    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE)
+    joined_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('user', 'tenant')  # Ensure a user can't join the same tenant twice
+
+    def __str__(self):
+        return f"{self.user.email} - {self.tenant.name}"
 
 class Invitation(models.Model):
     """
