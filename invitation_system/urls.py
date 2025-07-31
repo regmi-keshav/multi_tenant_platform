@@ -1,6 +1,6 @@
 from django.urls import path
-from .views import HelloWorld
+from .views import InvitationCreateView
 
 urlpatterns = [
-    path('hello/', HelloWorld.as_view(), name='hello_world'),
+    path('invitations/', InvitationCreateView.as_view(), name='invitation-create'),
 ]
