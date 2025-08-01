@@ -10,8 +10,8 @@ from .serializers import (
     CancelInvitationSerializer,
     RegisterSerializer,
 )
-from permissions.permissions import IsTenantAdmin
 from rest_framework.permissions import IsAuthenticated, AllowAny
+from permissions.decorators import check_permission
 
 
 
@@ -32,8 +32,6 @@ class TenantCreateAPIView(generics.CreateAPIView):
     permission_classes = [IsAuthenticated]
 
 
-
-
 class InvitationCreateView(generics.CreateAPIView):
     """
     API view to create a new invitation.
@@ -41,7 +39,12 @@ class InvitationCreateView(generics.CreateAPIView):
     """
     queryset = Invitation.objects.all()
     serializer_class = InvitationCreateSerializer
-    permission_classes = [IsAuthenticated, IsTenantAdmin]
+    permission_classes = [IsAuthenticated]  # Remove IsTenantAdmin here
+
+    @check_permission(product="core", feature="invitation", permission="create")
+    def post(self, request, *args, **kwargs):
+        # Use the default post behavior with perform_create handling the save
+        return super().post(request, *args, **kwargs)
 
     def perform_create(self, serializer):
         invitation = serializer.save()
@@ -81,8 +84,9 @@ class CancelInvitationView(APIView):
     Cancel a pending invitation by ID.
     Only authenticated users can cancel.
     """
-    permission_classes = [IsAuthenticated, ]
+    permission_classes = [IsAuthenticated]
 
+    @check_permission(product="core", feature="invitation", permission="cancel")
     def post(self, request, invitation_id, *args, **kwargs):
         serializer = CancelInvitationSerializer(
             data=request.data,
