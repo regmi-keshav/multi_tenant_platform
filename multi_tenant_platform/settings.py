@@ -1,4 +1,5 @@
 from pathlib import Path
+from datetime import timedelta
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -23,6 +24,8 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'rest_framework',
+    # 'rest_framework.authtoken',
+    'rest_framework_simplejwt',
     'invitation_system',
     'permissions',
 ]
@@ -128,3 +131,15 @@ DEFAULT_FROM_EMAIL = "no-reply@yourdomain.com"
 
 SITE_URL = "http://127.0.0.1:8000" 
 
+
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': (
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
+    ),
+}
+
+
+SIMPLE_JWT = {
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=15),  # Set the access token to expire in 15 minutes
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=7),     # Set the refresh token to expire in 7 days
+}
