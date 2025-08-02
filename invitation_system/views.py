@@ -1,35 +1,15 @@
 from rest_framework import generics, status
 from rest_framework.response import Response
-from .models import Tenant, Invitation, UserTenant
+from .models import Invitation, UserTenant
 from rest_framework.views import APIView
 from .utils import send_invitation_email
 from .serializers import (
     InvitationCreateSerializer, 
     AcceptInvitationSerializer, 
-    TenantCreateSerializer, 
-    CancelInvitationSerializer,
-    RegisterSerializer,
+    CancelInvitationSerializer
 )
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from permissions.decorators import check_permission
-
-
-
-
-class RegisterView(generics.CreateAPIView):
-    """Allows new users to register."""
-    serializer_class = RegisterSerializer
-    permission_classes = [AllowAny]
-
-
-class TenantCreateAPIView(generics.CreateAPIView):
-    # queryset = Tenant.objects.all()
-    # serializer_class = TenantCreateSerializer
-
-    """Allows authenticated users to create a tenant. They become its admin."""
-    queryset = Tenant.objects.all()
-    serializer_class = TenantCreateSerializer
-    permission_classes = [IsAuthenticated]
 
 
 class InvitationCreateView(generics.CreateAPIView):
