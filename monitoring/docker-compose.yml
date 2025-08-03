@@ -1,0 +1,41 @@
+version: '3.7'
+
+services:
+  loki:
+    image: grafana/loki:2.8.2
+    container_name: loki
+    ports:
+      - "3100:3100"
+    command: -config.file=/etc/loki/local-config.yaml
+    volumes:
+      - ./loki-config.yaml:/etc/loki/local-config.yaml
+      - ./loki_data/chunks:/loki/chunks
+      - ./loki_data/index:/loki/index
+      - ./loki_data/cache:/loki/cache
+      - ./loki_data/wal:/wal
+    restart: unless-stopped
+
+  promtail:
+    image: grafana/promtail:2.8.2
+    container_name: promtail
+    command: -config.file=/etc/promtail/promtail-config.yaml
+    volumes:
+      - ../logs:/var/log/myapp     # Your external logs directory
+      - ./promtail-config.yaml:/etc/promtail/promtail-config.yaml
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:9.3.6
+    container_name: grafana
+    depends_on:
+      - loki
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    volumes:
+      - grafana-storage:/var/lib/grafana
+    restart: unless-stopped
+
+volumes:
+  grafana-storage:

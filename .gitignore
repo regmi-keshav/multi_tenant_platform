@@ -4,3 +4,12 @@ __pycache__/
 db.sqlite3
 logs/*
 !logs/.gitkeep
+
+# Ignore everything in loki_data
+monitoring/loki_data/**
+
+# But don't ignore subfolders
+!monitoring/loki_data/**/
+
+# And track .gitkeep files to preserve folder structure
+!monitoring/loki_data/**/.gitkeep
