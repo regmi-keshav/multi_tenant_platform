@@ -13,3 +13,6 @@ monitoring/loki_data/**
 
 # And track .gitkeep files to preserve folder structure
 !monitoring/loki_data/**/.gitkeep
+
+
+.env

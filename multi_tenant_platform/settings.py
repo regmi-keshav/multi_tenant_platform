@@ -1,10 +1,11 @@
 from pathlib import Path
 from datetime import timedelta
 import os
+from dotenv import load_dotenv
 
-# Build paths inside the project like this: BASE_DIR / 'subdir'.
+load_dotenv()  # loads environment variables from .env
+
 BASE_DIR = Path(__file__).resolve().parent.parent
-
 
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = 'django-insecure-h-j$u2h0*h(33zl#w++gnn6x0%-95vv^1&d+-itm&5($pkmu4w'
@@ -25,14 +26,15 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'rest_framework',
-    # 'rest_framework.authtoken',
     'rest_framework_simplejwt',
     'invitation_system',
     'permissions',
-    'auth_services'
+    'auth_services',
+    'services_circuit_breaker',
 ]
 
 MIDDLEWARE = [
+    'services_circuit_breaker.middleware.ExternalServiceCircuitBreakerMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -40,7 +42,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
-    'utils.middleware.TraceIDMiddleware'
+    'utils.middleware.TraceIDMiddleware',
 ]
 
 ROOT_URLCONF = 'multi_tenant_platform.urls'
@@ -148,52 +150,90 @@ SIMPLE_JWT = {
 }
 
 
-import os
-from pathlib import Path
-
-BASE_DIR = Path(__file__).resolve().parent.parent
-
 LOGGING = {
     'version': 1,
     'disable_existing_loggers': False,
+
     'formatters': {
         'json': {
             '()': 'pythonjsonlogger.jsonlogger.JsonFormatter',
             'format': '%(asctime)s %(levelname)s %(name)s %(message)s %(trace_id)s %(service)s',
         },
+        'simple': {
+            'format': 'timestamp=%(asctime)s level=%(levelname)s logger=%(name)s msg="%(message)s"'
+        },
     },
+
     'filters': {
         'context_filter': {
             '()': 'utils.logging_filters.TraceIDLogFilter',
         },
     },
+
     'handlers': {
-        'console': {
-            'class': 'logging.StreamHandler',
-            'formatter': 'json',
-            'filters': ['context_filter'],
-        },
-        'file': {
+        'app_file': {
             'class': 'logging.FileHandler',
             'filename': os.path.join(BASE_DIR, 'logs', 'app.log'),
             'formatter': 'json',
-            'filters': ['context_filter'],
+            'filters': ['context_filter'],  # Apply only to logs with valid service context
+        },
+        'circuit_breaker_file': {
+            'class': 'logging.FileHandler',
+            'filename': os.path.join(BASE_DIR, 'logs', 'circuit_breaker.log'),
+            'formatter': 'simple',  # No filters, no trace_id injection
         },
     },
+
     'loggers': {
-        'django': {
-            'handlers': ['console', 'file'],
+        # Main services with structured logs
+        'auth_services': {
+            'handlers': ['app_file'],
             'level': 'INFO',
             'propagate': False,
         },
+        'invitation_services': {
+            'handlers': ['app_file'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+
+        # Circuit breaker logs go to a separate file with no context
+        'service_circuit_breaker': {
+            'handlers': ['circuit_breaker_file'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+
+        # Optional: silence or customize root
         'django.request': {
-            'handlers': ['console', 'file'],
+            'handlers': ['app_file'],
             'level': 'WARNING',
             'propagate': False,
         },
-        '': {  # root logger
-            'handlers': ['console', 'file'],
-            'level': 'INFO',
-        },
-    },
+    }
 }
+
+
+# mock endpoints for testing of stripe API's circuit breaker
+CIRCUIT_BREAKER_MONITORED_ENDPOINTS = {
+    "/api/circuit-breaker/charge/": "billing",
+}
+
+CIRCUIT_BREAKER_FAILURE_THRESHOLD = 3
+CIRCUIT_BREAKER_TIME_WINDOW_SECONDS = 60
+CIRCUIT_BREAKER_OPEN_SECONDS = 120
+
+
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "unique-snowflake",
+    }
+}
+
+
+
+
+STRIPE_SECRET_KEY = os.getenv("STRIPE_API_KEY")
+if not STRIPE_SECRET_KEY:
+    raise Exception("STRIPE_API_KEY environment variable not set!")
